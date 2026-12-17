@@ -8,7 +8,21 @@ vi.mock('../src/services/itad.js', () => ({
   searchGames: async () => [{ itadId: 'game-1', title: 'Test Game', coverUrl: null }],
   getGameInfo: async () => ({ itadId: 'game-1', title: 'Test Game', steamAppId: 10, coverUrl: null }),
   getPrices: async () =>
-    new Map([['game-1', [{ shop: 'Steam', priceCents: 999, regularCents: 1999, cutPct: 50, url: 'https://example.com' }]]]),
+    new Map([
+      [
+        'game-1',
+        [
+          { shop: 'Steam', priceCents: 999, regularCents: 1999, cutPct: 50, url: 'https://example.com' },
+          { shop: 'GOG', priceCents: 1899, regularCents: 1899, cutPct: 0, url: 'https://example.com' },
+        ],
+      ],
+    ]),
+  // Full price 60 days ago on both shops, then a sale on Steam 10 days ago.
+  getPriceHistory: async () => [
+    { shop: 'Steam', priceCents: 1999, regularCents: 1999, cutPct: 0, changedAt: new Date(Date.now() - 60 * 86400000) },
+    { shop: 'GOG', priceCents: 1899, regularCents: 1899, cutPct: 0, changedAt: new Date(Date.now() - 60 * 86400000) },
+    { shop: 'Steam', priceCents: 999, regularCents: 1999, cutPct: 50, changedAt: new Date(Date.now() - 10 * 86400000) },
+  ],
 }));
 
 const { pool } = await import('../src/db.js');
@@ -124,8 +138,13 @@ describe('wishlist', () => {
       .send({ targetPriceCents: 800 });
     expect(updated.body.targetPriceCents).toBe(800);
 
+    // ITAD history (two points) plus the first check of our job (same price, it closes the line today).
     const history = await agent.get(`/api/games/${added.body.gameId}/prices`);
-    expect(history.body).toHaveLength(1);
+    expect(history.body.map((p: any) => p.priceCents)).toEqual([1899, 999, 999]);
+
+    // Only GOG: no sale, the line stays at 18,99 €.
+    const gog = await agent.get(`/api/games/${added.body.gameId}/prices?shops=GOG`);
+    expect(gog.body.map((p: any) => p.priceCents)).toEqual([1899, 1899]);
   });
 
   it('hides other users items', async () => {

@@ -4,6 +4,7 @@ import { query } from '../db.js';
 import { validateBody } from '../middleware/validate.js';
 import { getGameInfo } from '../services/itad.js';
 import { checkPrices } from '../services/priceJob.js';
+import { importHistory } from '../services/priceHistory.js';
 
 export const wishlistRouter = Router();
 
@@ -56,6 +57,8 @@ wishlistRouter.post('/', validateBody(addSchema), async (req, res) => {
        RETURNING id`,
       [info.itadId, info.steamAppId, info.title, info.coverUrl],
     );
+    // New game: past prices for the chart. If ITAD fails the game is added anyway.
+    await importHistory(games[0].id, itadId).catch((err) => console.error('history import failed', err.message));
   }
   const gameId = games[0].id;
 

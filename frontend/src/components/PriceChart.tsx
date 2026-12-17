@@ -9,10 +9,12 @@ const dayFormat = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'sho
 export default function PriceChart({ item }: { item: WishlistItem }) {
   const [points, setPoints] = useState<PricePoint[]>([]);
 
-  // Reload when another game is selected or a new price arrives.
+  // Reload when another game is selected, the shops change or a new price arrives.
+  const shops = item.shops.join(',');
   useEffect(() => {
-    api<PricePoint[]>(`/games/${item.gameId}/prices?days=90`).then(setPoints).catch(() => setPoints([]));
-  }, [item.gameId, item.priceCents]);
+    const params = new URLSearchParams({ days: '90', shops });
+    api<PricePoint[]>(`/games/${item.gameId}/prices?${params}`).then(setPoints).catch(() => setPoints([]));
+  }, [item.gameId, item.priceCents, shops]);
 
   const data = points.map((p) => ({ time: new Date(p.fetchedAt).getTime(), euro: p.priceCents / 100 }));
   const lowest = points.length ? Math.min(...points.map((p) => p.priceCents)) : null;

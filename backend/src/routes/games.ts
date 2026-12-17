@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { searchGames, type GameSearchResult } from '../services/itad.js';
+import { fromDate, lowestPriceOverTime } from '../services/priceHistory.js';
 
 export const gamesRouter = Router();
 
@@ -24,20 +25,24 @@ gamesRouter.get('/search', async (req, res) => {
   res.json(results);
 });
 
-// Price history for the chart: the lowest price at each check.
+// Price history for the chart: the lowest price over time, only in the chosen shops
+// (?shops=Steam,GOG; none = every shop).
 gamesRouter.get('/:id/prices', async (req, res) => {
   const gameId = Number(req.params.id);
   const days = Math.min(Number(req.query.days ?? 90) || 90, 365);
+  const shops = String(req.query.shops ?? '').split(',').filter((s) => s !== '').slice(0, 20);
   if (!Number.isInteger(gameId)) {
     res.status(400).json({ error: 'Invalid id' });
     return;
   }
+  // All the rows, not only the last `days`: we need to know the price each shop had before the period.
   const rows = await query(
-    `SELECT fetched_at AS "fetchedAt", MIN(price_cents) AS "priceCents"
+    `SELECT fetched_at AS "fetchedAt", shop, price_cents AS "priceCents"
      FROM price_snapshots
-     WHERE game_id = $1 AND fetched_at > now() - make_interval(days => $2)
-     GROUP BY fetched_at ORDER BY fetched_at`,
-    [gameId, days],
+     WHERE game_id = $1 AND (cardinality($2::text[]) = 0 OR shop = ANY($2))
+     ORDER BY fetched_at`,
+    [gameId, shops],
   );
-  res.json(rows);
+  const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  res.json(fromDate(lowestPriceOverTime(rows), from));
 });

@@ -7,6 +7,7 @@ const PATHS = {
   search: '/games/search/v1',
   info: '/games/info/v2',
   prices: '/games/prices/v3',
+  history: '/games/history/v2',
 };
 
 export interface GameSearchResult {
@@ -69,8 +70,9 @@ export async function getGameInfo(itadId: string): Promise<GameInfo> {
 }
 
 // One request for many games at once (ITAD wants the list of ids in the body).
+// nondeals=true also returns shops at full price, otherwise the end of a sale would be missing.
 export async function getPrices(itadIds: string[]): Promise<Map<string, Deal[]>> {
-  const results = await call(PATHS.prices, { country: config.priceCountry }, itadIds);
+  const results = await call(PATHS.prices, { country: config.priceCountry, nondeals: 'true' }, itadIds);
   const byGame = new Map<string, Deal[]>();
   for (const game of results) {
     byGame.set(
@@ -85,4 +87,29 @@ export async function getPrices(itadIds: string[]): Promise<Map<string, Deal[]>>
     );
   }
   return byGame;
+}
+
+export interface PriceChange {
+  shop: string;
+  priceCents: number;
+  regularCents: number;
+  cutPct: number;
+  changedAt: Date;
+}
+
+// Every price change of a game since the given date, one entry per shop and change.
+// ITAD also returns the price each shop had at the start of the period.
+export async function getPriceHistory(itadId: string, since: Date): Promise<PriceChange[]> {
+  const results = await call(PATHS.history, {
+    id: itadId,
+    country: config.priceCountry,
+    since: since.toISOString().slice(0, 19) + 'Z', // ITAD does not accept milliseconds
+  });
+  return results.map((h: any) => ({
+    shop: h.shop.name,
+    priceCents: h.deal.price.amountInt,
+    regularCents: h.deal.regular.amountInt,
+    cutPct: h.deal.cut ?? 0,
+    changedAt: new Date(h.timestamp),
+  }));
 }
