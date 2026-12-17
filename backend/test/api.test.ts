@@ -1,0 +1,156 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// No real calls to IsThereAnyDeal during tests.
+vi.mock('../src/services/itad.js', () => ({
+  searchGames: async () => [{ itadId: 'game-1', title: 'Test Game', coverUrl: null }],
+  getGameInfo: async () => ({ itadId: 'game-1', title: 'Test Game', steamAppId: 10, coverUrl: null }),
+  getPrices: async () =>
+    new Map([['game-1', [{ shop: 'Steam', priceCents: 999, regularCents: 1999, cutPct: 50, url: 'https://example.com' }]]]),
+}));
+
+const { pool } = await import('../src/db.js');
+const { createApp } = await import('../src/app.js');
+
+const app = createApp();
+
+// A logged-out browser: keeps cookies between requests and sends the CSRF header.
+async function newBrowser() {
+  const agent = request.agent(app);
+  const res = await agent.get('/api/auth/csrf');
+  return { agent, csrf: res.body.csrfToken as string };
+}
+
+beforeAll(async () => {
+  await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  const sql = fs.readFileSync(path.resolve(import.meta.dirname, '../db/migrations/001_init.sql'), 'utf8');
+  await pool.query(sql);
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+describe('auth', () => {
+  it('registers, reads /me and logs out', async () => {
+    const { agent, csrf } = await newBrowser();
+    const reg = await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'Mario@Example.com', password: 'password123' });
+    expect(reg.status).toBe(201);
+    expect(reg.headers['set-cookie'].join(';')).toContain('HttpOnly');
+
+    const me = await agent.get('/api/auth/me');
+    expect(me.body.email).toBe('mario@example.com');
+
+    await agent.post('/api/auth/logout').set('X-CSRF-Token', csrf).expect(204);
+    await agent.get('/api/auth/me').expect(401);
+  });
+
+  it('never stores the plain password', async () => {
+    const { rows } = await pool.query("SELECT password_hash FROM users WHERE email = 'mario@example.com'");
+    expect(rows[0].password_hash).toMatch(/^\$argon2id\$/);
+  });
+
+  it('rejects a wrong password and a duplicate email', async () => {
+    const { agent, csrf } = await newBrowser();
+    await agent
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'mario@example.com', password: 'wrong-password' })
+      .expect(401);
+    await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'mario@example.com', password: 'password123' })
+      .expect(409);
+  });
+
+  it('blocks a POST without the CSRF header', async () => {
+    const { agent } = await newBrowser();
+    await agent.post('/api/auth/login').send({ email: 'mario@example.com', password: 'password123' }).expect(403);
+  });
+
+  it('rotates the refresh token', async () => {
+    const { agent, csrf } = await newBrowser();
+    const login = await agent
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'mario@example.com', password: 'password123' });
+    const oldRefresh = login.headers['set-cookie'].find((c: string) => c.startsWith('refresh_token'));
+
+    await agent.post('/api/auth/refresh').set('X-CSRF-Token', csrf).expect(204);
+    // The old token was revoked, so reusing it fails.
+    await request(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', [oldRefresh, `csrf_token=${csrf}`])
+      .set('X-CSRF-Token', csrf)
+      .expect(401);
+  });
+});
+
+describe('wishlist', () => {
+  it('adds a game, checks its price and updates the target', async () => {
+    const { agent, csrf } = await newBrowser();
+    await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'luigi@example.com', password: 'password123' })
+      .expect(201);
+
+    const added = await agent
+      .post('/api/wishlist')
+      .set('X-CSRF-Token', csrf)
+      .send({ itadId: 'game-1', targetPriceCents: 1500 });
+    expect(added.status).toBe(201);
+    expect(added.body.priceCents).toBe(999);
+
+    // The price was already under the target, so the item is marked as notified.
+    const { rows } = await pool.query('SELECT notified_at FROM wishlist_items WHERE id = $1', [added.body.id]);
+    expect(rows[0].notified_at).not.toBeNull();
+
+    await agent
+      .post('/api/wishlist')
+      .set('X-CSRF-Token', csrf)
+      .send({ itadId: 'game-1', targetPriceCents: 1500 })
+      .expect(409);
+
+    const updated = await agent
+      .patch(`/api/wishlist/${added.body.id}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ targetPriceCents: 800 });
+    expect(updated.body.targetPriceCents).toBe(800);
+
+    const history = await agent.get(`/api/games/${added.body.gameId}/prices`);
+    expect(history.body).toHaveLength(1);
+  });
+
+  it('hides other users items', async () => {
+    const { agent, csrf } = await newBrowser();
+    await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'peach@example.com', password: 'password123' })
+      .expect(201);
+    const list = await agent.get('/api/wishlist');
+    expect(list.body).toEqual([]);
+    await agent.delete('/api/wishlist/1').set('X-CSRF-Token', csrf).expect(404);
+  });
+
+  it('rejects invalid input', async () => {
+    const { agent, csrf } = await newBrowser();
+    await agent
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'peach@example.com', password: 'password123' })
+      .expect(200);
+    await agent
+      .post('/api/wishlist')
+      .set('X-CSRF-Token', csrf)
+      .send({ itadId: 'game-1', targetPriceCents: -5 })
+      .expect(400);
+  });
+});

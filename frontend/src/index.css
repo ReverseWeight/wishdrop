@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --color-night: #0a0b1e;
+  --color-panel: #12142b;
+  --color-panel-2: #1e2142;
+  --color-line: #2a2e55;
+  --color-ink: #f4f5ff;
+  --color-muted: #9aa0c8;
+  --color-accent: #ff5a3c;
+  --color-info: #9db0ff;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", sans-serif;
+}
+
+body {
+  @apply bg-night text-ink font-sans antialiased;
+}
