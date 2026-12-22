@@ -5,11 +5,12 @@ import { isBelowTarget } from '../lib/money';
 import { disablePush, enablePush, isPushOn, pushSupported } from '../lib/push';
 import type { WishlistItem } from '../lib/types';
 import { useLiveUpdates, type PriceUpdate } from '../hooks/useLiveUpdates';
-import Sidebar, { type Filter } from '../components/Sidebar';
+import NavMenu, { type Filter } from '../components/NavMenu';
 import Hero from '../components/Hero';
 import PriceChart from '../components/PriceChart';
 import GameCard from '../components/GameCard';
 import AddGameDialog from '../components/AddGameDialog';
+import { clearPendingGame, readPendingGame } from '../lib/pendingGame';
 import { PlusIcon } from '../components/Icons';
 
 const timeFormat = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' });
@@ -20,7 +21,15 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>('all');
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [adding, setAdding] = useState(false);
+  // A game chosen on the home page before logging in opens the add dialog right away.
+  const [chosen, setChosen] = useState(readPendingGame);
+  const [adding, setAdding] = useState(chosen !== null);
+  useEffect(clearPendingGame, []);
+
+  function closeDialog() {
+    setAdding(false);
+    setChosen(null);
+  }
   const [pushOn, setPushOn] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -86,18 +95,14 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col gap-6 p-4 md:flex-row md:items-start md:p-6">
-      <Sidebar filter={filter} onFilter={setFilter} pushOn={pushOn} onTogglePush={togglePush} onLogout={logout} />
-
+    <div className="mx-auto flex min-h-screen max-w-[1400px] flex-col gap-6 p-4 md:p-6">
       <main className="flex min-w-0 flex-1 flex-col gap-6">
-        <header className="flex flex-wrap items-center gap-x-8 gap-y-4">
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
+          <NavMenu page="wishlist" loggedIn filter={filter} onFilter={setFilter} pushOn={pushOn} onTogglePush={togglePush} onLogout={logout} />
           <span className="font-display text-2xl font-bold">
             Wish<span className="text-accent">Drop</span>
           </span>
           <div className="flex flex-1 items-center justify-end gap-3">
-            <a href="#/" className="flex h-11 items-center rounded-full bg-panel px-5 text-sm font-semibold">
-              Offerte
-            </a>
             <button onClick={() => setAdding(true)} className="flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-night">
               <PlusIcon className="size-4" /> Aggiungi gioco
             </button>
@@ -172,11 +177,12 @@ export default function DashboardPage() {
 
       {adding && (
         <AddGameDialog
-          onClose={() => setAdding(false)}
+          game={chosen ?? undefined}
+          onClose={closeDialog}
           onAdded={(item) => {
             setItems((list) => [item, ...list]);
             setSelectedId(item.id);
-            setAdding(false);
+            closeDialog();
           }}
         />
       )}

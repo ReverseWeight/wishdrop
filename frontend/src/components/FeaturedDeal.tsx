@@ -1,12 +1,12 @@
 import { formatEuro } from '../lib/money';
 import type { HomeGame } from '../lib/types';
-import { ArrowIcon } from './Icons';
+import { ArrowIcon, PlusIcon } from './Icons';
 
 const chip = 'rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-[13px]';
 const players = new Intl.NumberFormat('it-IT');
 
 // Big banner at the top of the home page: one famous game at its lowest price.
-export default function FeaturedDeal({ game }: { game: HomeGame }) {
+export default function FeaturedDeal({ game, onAdd }: { game: HomeGame; onAdd: (game: HomeGame) => void }) {
   return (
     <section className="relative min-h-[420px] overflow-hidden rounded-[32px] bg-panel-2" aria-label={`Offerta in evidenza: ${game.title}`}>
       {game.coverUrl && <img src={game.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />}
@@ -24,6 +24,9 @@ export default function FeaturedDeal({ game }: { game: HomeGame }) {
           <span className={chip}>{game.shop}</span>
           {game.playersRecent !== null && <span className={chip}>{players.format(game.playersRecent)} giocatori</span>}
         </div>
+        <button onClick={() => onAdd(game)} className="flex h-11 items-center gap-2 self-start rounded-full bg-ink px-5 text-sm font-semibold text-night hover:bg-white">
+          <PlusIcon className="size-4" /> Aggiungi alla wishlist
+        </button>
       </div>
 
       {game.url && (

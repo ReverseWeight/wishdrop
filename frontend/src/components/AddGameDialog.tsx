@@ -1,22 +1,29 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
-import { parseEuro } from '../lib/money';
+import { formatEuro, parseEuro } from '../lib/money';
 import type { GameSearchResult, WishlistItem } from '../lib/types';
 
 // Names as IsThereAnyDeal writes them. Empty selection = every shop.
 const SHOPS = ['Steam', 'Epic Game Store', 'GOG', 'Humble Store', 'Fanatical', 'GamersGate'];
 
+// A game chosen outside the dialog (from the home page), with its current price if we know it.
+export interface ChosenGame extends GameSearchResult {
+  priceCents?: number;
+}
+
 interface Props {
+  game?: ChosenGame;
   onClose: () => void;
   onAdded: (item: WishlistItem) => void;
 }
 
-export default function AddGameDialog({ onClose, onAdded }: Props) {
+export default function AddGameDialog({ game, onClose, onAdded }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<GameSearchResult[]>([]);
-  const [picked, setPicked] = useState<GameSearchResult | null>(null);
-  const [target, setTarget] = useState('');
+  const [picked, setPicked] = useState<ChosenGame | null>(game ?? null);
+  // With a known price we suggest it as target: the user is warned as soon as it goes lower.
+  const [target, setTarget] = useState(game?.priceCents ? (game.priceCents / 100).toFixed(2).replace('.', ',') : '');
   const [shops, setShops] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -56,7 +63,8 @@ export default function AddGameDialog({ onClose, onAdded }: Props) {
       });
       onAdded(item);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Errore di rete');
+      if (err instanceof ApiError && err.status === 409) setError('Questo gioco è già nella tua wishlist');
+      else setError(err instanceof ApiError ? err.message : 'Errore di rete');
       setSaving(false);
     }
   }
@@ -102,6 +110,9 @@ export default function AddGameDialog({ onClose, onAdded }: Props) {
               <strong>{picked.title}</strong>{' '}
               <button type="button" onClick={() => setPicked(null)} className="text-sm text-info underline">cambia</button>
             </p>
+            {picked.priceCents !== undefined && (
+              <p className="-mt-2 text-sm text-muted">Adesso costa {formatEuro(picked.priceCents)}: scegli il prezzo sotto il quale vuoi l'avviso.</p>
+            )}
             <label className="flex flex-col gap-2 text-sm">
               Avvisami sotto (euro)
               <input

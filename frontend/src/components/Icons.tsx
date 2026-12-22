@@ -19,6 +19,11 @@ export const HomeIcon = (p: Props) => (
     <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
   </Icon>
 );
+export const HeartIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
+  </Icon>
+);
 export const TagIcon = (p: Props) => (
   <Icon {...p}>
     <path d="M20 12l-8 8-9-9V3h8z" /><circle cx="7.5" cy="7.5" r="1.5" />
