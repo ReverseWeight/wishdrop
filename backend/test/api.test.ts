@@ -204,3 +204,15 @@ describe('home', () => {
     expect(rows[0].tags).toEqual(['Indie', 'RPG']);
   });
 });
+
+describe('home search', () => {
+  it('is public and returns the best price', async () => {
+    const res = await request(app).get('/api/home/search?q=test');
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toMatchObject({ title: 'Test Game', priceCents: 999, shop: 'Steam' });
+  });
+
+  it('rejects a too short search', async () => {
+    await request(app).get('/api/home/search?q=a').expect(400);
+  });
+});

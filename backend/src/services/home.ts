@@ -1,5 +1,5 @@
 import { query } from '../db.js';
-import { getGameInfo, getMostPopular, getMostWaitlisted, getPrices, type Deal, type GameInfo } from './itad.js';
+import { getGameInfo, getMostPopular, getMostWaitlisted, getPrices, searchGames, type Deal, type GameInfo } from './itad.js';
 import { bestDeal } from './alerts.js';
 
 // One game on the home page, with its cheapest price right now.
@@ -190,4 +190,41 @@ export async function getHomeData(): Promise<HomeData> {
     })
     .finally(() => (building = null));
   return building;
+}
+
+// Search from the home page: the games ITAD finds, each with its cheapest price right now.
+export interface SearchResult {
+  itadId: string;
+  title: string;
+  coverUrl: string | null;
+  shop: string | null;
+  priceCents: number | null;
+  regularCents: number | null;
+  cutPct: number;
+  url: string | null;
+}
+
+// Same search typed again within 10 minutes: no new ITAD calls.
+const searchCache = new Map<string, { at: number; results: SearchResult[] }>();
+const SEARCH_CACHE_MS = 10 * 60 * 1000;
+
+export async function searchWithPrices(text: string): Promise<SearchResult[]> {
+  const cached = searchCache.get(text);
+  if (cached && Date.now() - cached.at < SEARCH_CACHE_MS) return cached.results;
+
+  const games = await searchGames(text);
+  const prices = games.length > 0 ? await getPrices(games.map((g) => g.itadId)) : new Map<string, Deal[]>();
+  const results = games.map((g) => {
+    const deal = bestDeal(prices.get(g.itadId) ?? [], []);
+    return {
+      ...g,
+      shop: deal?.shop ?? null,
+      priceCents: deal?.priceCents ?? null,
+      regularCents: deal?.regularCents ?? null,
+      cutPct: deal?.cutPct ?? 0,
+      url: deal?.url ?? null,
+    };
+  });
+  searchCache.set(text, { at: Date.now(), results });
+  return results;
 }

@@ -54,3 +54,15 @@ export interface HomeData {
   byGenre: HomeSection[];
   updatedAt: string;
 }
+
+// Search from the home page (GET /api/home/search): price is null when no shop sells the game.
+export interface SearchResult {
+  itadId: string;
+  title: string;
+  coverUrl: string | null;
+  shop: string | null;
+  priceCents: number | null;
+  regularCents: number | null;
+  cutPct: number;
+  url: string | null;
+}

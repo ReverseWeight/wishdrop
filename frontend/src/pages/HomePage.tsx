@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import type { HomeData, HomeGame } from '../lib/types';
+import type { HomeData } from '../lib/types';
 import { savePendingGame } from '../lib/pendingGame';
 import FeaturedDeal from '../components/FeaturedDeal';
 import DealCard from '../components/DealCard';
 import NavMenu from '../components/NavMenu';
+import SearchBar from '../components/SearchBar';
 import AddGameDialog, { type ChosenGame } from '../components/AddGameDialog';
 
 type Grouping = 'fame' | 'genre';
@@ -34,7 +35,8 @@ export default function HomePage() {
 
   const sections = grouping === 'fame' ? data?.byFame : data?.byGenre;
 
-  function addToWishlist(game: HomeGame) {
+  // From a home card or a search result.
+  function addToWishlist(game: ChosenGame) {
     const chosen = { itadId: game.itadId, title: game.title, coverUrl: game.coverUrl, priceCents: game.priceCents };
     if (user) {
       setAdding(chosen);
@@ -47,11 +49,12 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[1400px] flex-col gap-8 p-4 md:p-6">
-      <header className="flex items-center gap-3">
+      <header className="flex flex-wrap items-center gap-3">
         <NavMenu page="home" loggedIn={!!user} onLogout={logout} />
         <span className="font-display text-2xl font-bold">
           Wish<span className="text-accent">Drop</span>
         </span>
+        <SearchBar onAdd={addToWishlist} />
         <a href="#/wishlist" className="ml-auto flex h-11 items-center rounded-full bg-accent px-5 text-sm font-semibold text-night">
           {user ? 'La mia wishlist' : 'Accedi'}
         </a>

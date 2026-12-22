@@ -27,19 +27,25 @@ export default function AddGameDialog({ game, onClose, onAdded }: Props) {
   const [shops, setShops] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [searched, setSearched] = useState(false);
 
   useEffect(() => dialog.current?.showModal(), []);
 
   // Wait 400 ms after the last key press before searching (debounce).
   useEffect(() => {
+    setError('');
+    setSearched(false);
     if (search.trim().length < 2) {
       setResults([]);
       return;
     }
     const timer = setTimeout(() => {
       api<GameSearchResult[]>(`/games/search?q=${encodeURIComponent(search.trim())}`)
-        .then(setResults)
-        .catch(() => setError('Ricerca non disponibile'));
+        .then((list) => {
+          setResults(list);
+          setSearched(true);
+        })
+        .catch(() => setError('Ricerca non disponibile, riprova'));
     }, 400);
     return () => clearTimeout(timer);
   }, [search]);
@@ -90,6 +96,9 @@ export default function AddGameDialog({ game, onClose, onAdded }: Props) {
                 className="h-11 rounded-2xl border border-line bg-night px-4"
               />
             </label>
+            {searched && results.length === 0 && (
+              <p className="text-sm text-muted">Nessun gioco trovato. Prova col titolo completo, es. “Grand Theft Auto V” invece di “gta”.</p>
+            )}
             <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
               {results.map((game) => (
                 <li key={game.itadId}>
