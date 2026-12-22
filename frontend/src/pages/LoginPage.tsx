@@ -64,6 +64,9 @@ export default function LoginPage() {
         <button type="button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')} className="text-sm text-info">
           {mode === 'login' ? 'Non hai un account? Registrati' : 'Hai già un account? Accedi'}
         </button>
+        <a href="#/" className="text-center text-sm text-muted hover:text-ink">
+          Torna alle offerte
+        </a>
       </form>
     </main>
   );

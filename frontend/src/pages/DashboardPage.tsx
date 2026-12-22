@@ -95,6 +95,9 @@ export default function DashboardPage() {
             Wish<span className="text-accent">Drop</span>
           </span>
           <div className="flex flex-1 items-center justify-end gap-3">
+            <a href="#/" className="flex h-11 items-center rounded-full bg-panel px-5 text-sm font-semibold">
+              Offerte
+            </a>
             <button onClick={() => setAdding(true)} className="flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-night">
               <PlusIcon className="size-4" /> Aggiungi gioco
             </button>

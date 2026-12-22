@@ -12,6 +12,8 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { deny
 
 // The wishlist comes from the network, but the last copy is shown when offline.
 registerRoute(({ url }) => url.pathname === '/api/wishlist', new NetworkFirst({ cacheName: 'api' }));
+// The public home too, so the last offers seen are shown offline.
+registerRoute(({ url }) => url.pathname === '/api/home', new NetworkFirst({ cacheName: 'home' }));
 
 self.addEventListener('push', (event) => {
   const data = event.data?.json() ?? { title: 'WishDrop', body: 'Un gioco è sceso di prezzo', url: '/' };

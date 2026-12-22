@@ -8,6 +8,8 @@ const PATHS = {
   info: '/games/info/v2',
   prices: '/games/prices/v3',
   history: '/games/history/v2',
+  mostPopular: '/stats/most-popular/v1',
+  mostWaitlisted: '/stats/most-waitlisted/v1',
 };
 
 export interface GameSearchResult {
@@ -18,6 +20,8 @@ export interface GameSearchResult {
 
 export interface GameInfo extends GameSearchResult {
   steamAppId: number | null;
+  tags: string[]; // gameplay tags from Steam, most relevant first
+  playersRecent: number | null;
 }
 
 export interface Deal {
@@ -66,8 +70,28 @@ export async function searchGames(title: string): Promise<GameSearchResult[]> {
 export async function getGameInfo(itadId: string): Promise<GameInfo> {
   const g = await call(PATHS.info, { id: itadId });
   const steamAppId = g.appid ?? null;
-  return { itadId: g.id, title: g.title, steamAppId, coverUrl: pickCover(g.assets, steamAppId) };
+  return {
+    itadId: g.id,
+    title: g.title,
+    steamAppId,
+    coverUrl: pickCover(g.assets, steamAppId),
+    tags: g.tags ?? [],
+    playersRecent: g.players?.recent ?? null,
+  };
 }
+
+// ITAD charts: games most users own (popular) and most users are waiting for (waitlisted).
+// Only real games: no DLC, software or adult games.
+async function chart(path: string, limit: number): Promise<GameSearchResult[]> {
+  // offset=0 is needed: without it ITAD starts from the 21st game.
+  const results = await call(path, { offset: '0', limit: String(limit) });
+  return results
+    .filter((g: any) => g.type === 'game' && !g.mature)
+    .map((g: any) => ({ itadId: g.id, title: g.title, coverUrl: null }));
+}
+
+export const getMostPopular = (limit: number) => chart(PATHS.mostPopular, limit);
+export const getMostWaitlisted = (limit: number) => chart(PATHS.mostWaitlisted, limit);
 
 // One request for many games at once (ITAD wants the list of ids in the body).
 // nondeals=true also returns shops at full price, otherwise the end of a sale would be missing.

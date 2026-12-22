@@ -6,7 +6,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 // No real calls to IsThereAnyDeal during tests.
 vi.mock('../src/services/itad.js', () => ({
   searchGames: async () => [{ itadId: 'game-1', title: 'Test Game', coverUrl: null }],
-  getGameInfo: async () => ({ itadId: 'game-1', title: 'Test Game', steamAppId: 10, coverUrl: null }),
+  getGameInfo: async (id: string) => ({
+    itadId: id,
+    title: id === 'game-1' ? 'Test Game' : 'Free Game',
+    steamAppId: 10,
+    coverUrl: null,
+    tags: ['Indie', 'RPG'],
+    playersRecent: 5000,
+  }),
   getPrices: async () =>
     new Map([
       [
@@ -16,7 +23,13 @@ vi.mock('../src/services/itad.js', () => ({
           { shop: 'GOG', priceCents: 1899, regularCents: 1899, cutPct: 0, url: 'https://example.com' },
         ],
       ],
+      ['game-free', [{ shop: 'Steam', priceCents: 0, regularCents: 0, cutPct: 0, url: null }]],
     ]),
+  getMostPopular: async () => [
+    { itadId: 'game-1', title: 'Test Game', coverUrl: null },
+    { itadId: 'game-free', title: 'Free Game', coverUrl: null },
+  ],
+  getMostWaitlisted: async () => [{ itadId: 'game-1', title: 'Test Game', coverUrl: null }],
   // Full price 60 days ago on both shops, then a sale on Steam 10 days ago.
   getPriceHistory: async () => [
     { shop: 'Steam', priceCents: 1999, regularCents: 1999, cutPct: 0, changedAt: new Date(Date.now() - 60 * 86400000) },
@@ -39,8 +52,10 @@ async function newBrowser() {
 
 beforeAll(async () => {
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-  const sql = fs.readFileSync(path.resolve(import.meta.dirname, '../db/migrations/001_init.sql'), 'utf8');
-  await pool.query(sql);
+  const dir = path.resolve(import.meta.dirname, '../db/migrations');
+  for (const file of fs.readdirSync(dir).sort()) {
+    await pool.query(fs.readFileSync(path.join(dir, file), 'utf8'));
+  }
 });
 
 afterAll(async () => {
@@ -171,5 +186,21 @@ describe('wishlist', () => {
       .set('X-CSRF-Token', csrf)
       .send({ itadId: 'game-1', targetPriceCents: -5 })
       .expect(400);
+  });
+});
+
+describe('home', () => {
+  it('is public and skips free games', async () => {
+    const res = await request(app).get('/api/home');
+    expect(res.status).toBe(200);
+    expect(res.body.featured.title).toBe('Test Game');
+
+    const titles = res.body.byFame.flatMap((s: any) => s.games.map((g: any) => g.title));
+    expect(titles).toContain('Test Game');
+    expect(titles).not.toContain('Free Game');
+
+    // Details are saved, so the next build does not ask ITAD again.
+    const { rows } = await pool.query("SELECT tags FROM games WHERE itad_id = 'game-1'");
+    expect(rows[0].tags).toEqual(['Indie', 'RPG']);
   });
 });

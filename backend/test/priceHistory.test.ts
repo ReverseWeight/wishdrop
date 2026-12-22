@@ -44,3 +44,12 @@ describe('fromDate', () => {
     ]);
   });
 });
+
+describe('genreOf', () => {
+  it('uses the first tag that belongs to a genre', async () => {
+    const { genreOf } = await import('../src/services/home.js');
+    expect(genreOf(['Colony Sim', 'Survival'])).toBe('Strategia e gestione');
+    expect(genreOf(['Indie', 'Action Roguelike'])).toBe('Roguelike');
+    expect(genreOf(['Indie'])).toBeNull();
+  });
+});

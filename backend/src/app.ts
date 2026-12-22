@@ -11,6 +11,7 @@ import { authRouter } from './routes/auth.js';
 import { gamesRouter } from './routes/games.js';
 import { wishlistRouter } from './routes/wishlist.js';
 import { pushRouter } from './routes/push.js';
+import { homeRouter } from './routes/home.js';
 
 // Cover images are loaded by the browser straight from these hosts.
 const IMAGE_HOSTS = ['https://assets.isthereanydeal.com', 'https://shared.akamai.steamstatic.com'];
@@ -43,6 +44,7 @@ export function createApp() {
 
   app.use('/api', checkCsrf);
   app.use('/api/auth', authRouter);
+  app.use('/api/home', homeRouter);
   app.use('/api/games', requireAuth, gamesRouter);
   app.use('/api/wishlist', requireAuth, wishlistRouter);
   app.use('/api/push', requireAuth, pushRouter);

@@ -29,3 +29,28 @@ export interface PricePoint {
   fetchedAt: string;
   priceCents: number;
 }
+
+// Public home page (GET /api/home)
+export interface HomeGame {
+  itadId: string;
+  title: string;
+  coverUrl: string | null;
+  playersRecent: number | null;
+  shop: string;
+  priceCents: number;
+  regularCents: number;
+  cutPct: number;
+  url: string | null;
+}
+
+export interface HomeSection {
+  title: string;
+  games: HomeGame[];
+}
+
+export interface HomeData {
+  featured: HomeGame | null;
+  byFame: HomeSection[];
+  byGenre: HomeSection[];
+  updatedAt: string;
+}
